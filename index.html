@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>校园课程表</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Microsoft YaHei', Arial, sans-serif; background: #f5f6fa; padding: 20px; }
+
+        .header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; text-align: center; padding: 25px 20px; border-radius: 15px; margin-bottom: 20px; box-shadow: 0 4px 15px rgba(102,126,234,0.3); }
+        .header h1 { font-size: 26px; margin-bottom: 5px; }
+
+        .controls { display: flex; justify-content: center; align-items: center; gap: 20px; background: white; padding: 18px 20px; border-radius: 15px; margin-bottom: 18px; box-shadow: 0 2px 10px rgba(0,0,0,0.05); flex-wrap: wrap; }
+        button { padding: 10px 24px; border: none; border-radius: 25px; cursor: pointer; font-size: 16px; transition: all 0.3s; font-weight: bold; }
+        .btn-nav { background: #667eea; color: white; }
+        .btn-nav:hover:not(:disabled) { background: #5a6fd6; transform: scale(1.05); }
+        .btn-nav:disabled { background: #ccc; cursor: not-allowed; }
+        .week-display { font-size: 22px; font-weight: bold; color: #333; min-width: 120px; text-align: center; }
+
+        /* 表格样式 */
+        .schedule-container { background: white; border-radius: 15px; padding: 20px; box-shadow: 0 4px 15px rgba(0,0,0,0.08); overflow-x: auto; }
+
+        .table-wrapper { width: 100%; overflow-x: auto; }
+        
+        table.schedule-table { width: 100%; border-collapse: collapse; table-layout: fixed; min-width: 900px; }
+        
+        th { 
+            background: linear-gradient(135deg, #667eea, #764ba2); 
+            color: white; 
+            padding: 12px 8px; 
+            text-align: center; 
+            font-weight: bold; 
+            font-size: 14px;
+            border: 1px solid rgba(255,255,255,0.2);
+        }
+        th.time-header {
+            width: 90px;
+            background: linear-gradient(135deg, #5a67d8, #667eea);
+        }
+        th.day-header { width: calc((100% - 90px) / 7); }
+
+        td.time-cell {
+            background: #f8f9fa;
+            text-align: center;
+            font-weight: bold;
+            color: #555;
+            font-size: 13px;
+            vertical-align: middle;
+            border: 1px solid #e9ecef;
+            padding: 10px 6px;
+        }
+        .time-slot { display: block; font-size: 13px; color: #333; }
+        .time-range { display: block; font-size: 11px; color: #888; margin-top: 2px; }
+
+        td.course-cell {
+            border: 1px solid #e9ecef;
+            padding: 3px;
+            vertical-align: top;
+            height: 75px;
+            position: relative;
+            background: #fafbfc;
+        }
+
+        /* 冲突容器 - 让冲突课程各占一半 */
+        .conflict-wrapper {
+            display: flex;
+            gap: 4px;
+            height: 100%;
+        }
+        .conflict-wrapper .course-item {
+            flex: 1;
+            min-width: 0;
+        }
+
+        /* 课程卡片 */
+        .course-item {
+            background: linear-gradient(135deg, #e0e7ff, #c7d2fe);
+            border-left: 4px solid #667eea;
+            border-radius: 6px;
+            padding: 7px 8px;
+            height: 100%;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            overflow: hidden;
+        }
+        .course-item:hover {
+            transform: scale(1.02);
+            box-shadow: 0 3px 10px rgba(102,126,234,0.25);
+            z-index: 1;
+        }
+
+        .course-name { font-size: 12px; font-weight: bold; color: #1e293b; line-height: 1.25; margin-bottom: 3px; word-break: break-all; }
+        .course-place { font-size: 10px; color: #64748b; }
+        .course-teacher { font-size: 10px; color: #94a3b8; margin-top: 1px; }
+
+        .empty-cell { 
+            display: flex; 
+            align-items: center; 
+            justify-content: center; 
+            color: #d1d5db; 
+            font-size: 22px; 
+            height: 100%;
+        }
+
+        /* 不同课程颜色 */
+        .c1 { background: linear-gradient(135deg, #dbeafe, #bfdbfe) !important; border-left-color: #3b82f6 !important; }
+        .c2 { background: linear-gradient(135deg, #dcfce7, #bbf7d0) !important; border-left-color: #22c55e !important; }
+        .c3 { background: linear-gradient(135deg, #fef3c7, #fde68a) !important; border-left-color: #f59e0b !important; }
+        .c4 { background: linear-gradient(135deg, #fce7f3, #fbcfe8) !important; border-left-color: #ec4899 !important; }
+        .c5 { background: linear-gradient(135deg, #ede9fe, #ddd6fe) !important; border-left-color: #8b5cf6 !important; }
+        .c6 { background: linear-gradient(135deg, #ccfbf1, #99f6e4) !important; border-left-color: #14b8a6 !important; }
+        .c7 { background: linear-gradient(135deg, #fed7aa, #fdba74) !important; border-left-color: #f97316 !important; }
+        .c8 { background: linear-gradient(135deg, #fecdd3, #fda4af) !important; border-left-color: #f43f5e !important; }
+
+        /* 模态框 */
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); z-index: 999; align-items: center; justify-content: center; }
+        .modal-content { background: white; padding: 30px; border-radius: 15px; max-width: 480px; width: 90%; box-shadow: 0 10px 40px rgba(0,0,0,0.3); position: relative; }
+        .modal-close { position: absolute; top: 12px; right: 16px; font-size: 28px; cursor: pointer; color: #aaa; }
+        .modal-close:hover { color: #333; }
+        .modal h2 { color: #667eea; margin-bottom: 18px; font-size: 20px; }
+        .modal-item { padding: 12px 0; border-bottom: 1px solid #eee; }
+        .modal-item:last-child { border-bottom: none; }
+        .modal-label { color: #888; font-size: 13px; margin-bottom: 4px; }
+        .modal-value { color: #333; font-size: 15px; font-weight: 500; }
+
+        /* 周次圆点 */
+        .week-dots { display: flex; gap: 5px; flex-wrap: wrap; justify-content: center; margin-bottom: 18px; }
+        .dot { width: 30px; height: 30px; border-radius: 50%; border: 2px solid #ddd; background: white; color: #666; font-size: 12px; font-weight: bold; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.3s; }
+        .dot:hover { border-color: #667eea; color: #667eea; transform: scale(1.1); }
+        .dot.active { background: #667eea; color: white; border-color: #667eea; }
+        .dot.has-data { background: #27ae60; color: white; border-color: #27ae60; }
+
+        @media (max-width: 768px) {
+            body { padding: 10px; }
+            .header h1 { font-size: 20px; }
+            .controls { padding: 12px; }
+            .schedule-container { padding: 12px; }
+            .course-name { font-size: 10px; }
+            .course-place, .course-teacher { font-size: 9px; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <h1>校园课程表</h1>
+</div>
+
+<div class="controls">
+    <button class="btn-nav" onclick="changeWeek(-1)">◀ 上一周</button>
+    <div class="week-display">第 <span id="currentWeek">1</span> 周</div>
+    <button class="btn-nav" onclick="changeWeek(1)">下一周 ▶</button>
+</div>
+
+<div class="week-dots" id="weekDots"></div>
+
+<div id="scheduleArea" class="schedule-container">
+    <div class="table-wrapper">
+        <table class="schedule-table" id="scheduleTable">
+            <thead>
+                <tr>
+                    <th class="time-header">时间</th>
+                    <th class="day-header">星期一</th>
+                    <th class="day-header">星期二</th>
+                    <th class="day-header">星期三</th>
+                    <th class="day-header">星期四</th>
+                    <th class="day-header">星期五</th>
+                    <th class="day-header">星期六</th>
+                    <th class="day-header">星期日</th>
+                </tr>
+            </thead>
+            <tbody id="tableBody"></tbody>
+        </table>
+    </div>
+</div>
+
+<div class="modal" id="detailModal">
+    <div class="modal-content">
+        <span class="modal-close" onclick="closeModal()">&times;</span>
+        <h2 id="modalTitle">课程详情</h2>
+        <div id="modalBody"></div>
+    </div>
+</div>
+
+<script>
+const DATA = {
+    courses: [
+        {"name":"液压元件与系统B","teacher":"李晓晖/副教授","place":"南A105","time":"1-2","day":"星期二","weeks":[2,3,4,5,6,7]},
+        {"name":"液压元件与系统B","teacher":"李晓晖/副教授","place":"南A105","time":"7-8","day":"星期四","weeks":[2,3,4,5,7]},
+        {"name":"液压元件与系统B","teacher":"李晓晖/副教授","place":"南A105","time":"9-10","day":"星期五","weeks":[6]},
+        {"name":"液压伺服与比例控制系统","teacher":"朱牧之/副教授","place":"南A105","time":"3-4","day":"星期二","weeks":[1,2,3,4,5,6,7,15]},
+        {"name":"液压伺服与比例控制系统","teacher":"朱牧之/副教授","place":"南A105","time":"1-2","day":"星期三","weeks":[1,2,3,4,5,6,7,15]},
+        {"name":"液压伺服与比例控制系统","teacher":"朱牧之/副教授","place":"南A105","time":"1-2","day":"星期五","weeks":[1,2,3,4,5,6,7,15]},
+        {"name":"大学生就业指导","teacher":"谢佳敏/讲师（思政）","place":"经管D101","time":"1-2","day":"星期二","weeks":[9]},
+        {"name":"大学生就业指导","teacher":"谢佳敏/讲师（思政）","place":"经管D101","time":"1-2","day":"星期四","weeks":[7,9,10]},
+        {"name":"机电传动控制D","teacher":"邓正平/讲师","place":"经管C308","time":"5-6","day":"星期一","weeks":[1,2,3,4,5,7]},
+        {"name":"机电传动控制D","teacher":"邓正平/讲师","place":"经管C308","time":"7-8","day":"星期二","weeks":[1,2,3,4,5,7]},
+        {"name":"机电传动控制D","teacher":"邓正平/讲师","place":"经管C308","time":"3-4","day":"星期四","weeks":[1,2,3,4,5,7]},
+        {"name":"数控技术D","teacher":"蒋立异/讲师;李明/讲师","place":"经管C101","time":"7-8","day":"星期一","weeks":[1,2,3]},
+        {"name":"数控技术D","teacher":"蒋立异/讲师;李明/讲师","place":"东A202","time":"7-8","day":"星期二","weeks":[6,8,9]},
+        {"name":"数控技术D","teacher":"蒋立异/讲师;李明/讲师","place":"东A404","time":"9-10","day":"星期四","weeks":[4,5,6,7]},
+        {"name":"数控技术D","teacher":"蒋立异/讲师;李明/讲师","place":"南A312","time":"9-10","day":"星期五","weeks":[1,2,3]},
+        {"name":"机械制造基础Ⅱ","teacher":"薛小强/副教授;丁文政/教授","place":"经管C306","time":"9-10","day":"星期一","weeks":[1,2,3,4,5,7,8]},
+        {"name":"机械制造基础Ⅱ","teacher":"薛小强/副教授;丁文政/教授","place":"经管C306","time":"5-6","day":"星期四","weeks":[1,2,3,4,5,7]},
+        {"name":"机械制造基础Ⅱ","teacher":"薛小强/副教授;丁文政/教授","place":"南A102","time":"3-4","day":"星期五","weeks":[10]},
+        {"name":"测试技术","teacher":"徐鸿蒙/副教授","place":"南A204","time":"3-4","day":"星期三","weeks":[6,8,9,10,15,16]},
+        {"name":"测试技术","teacher":"徐鸿蒙/副教授","place":"南A308","time":"7-8","day":"星期五","weeks":[1,2,3,4,5,7,15,17,18]},
+        {"name":"形势与政策","teacher":"许海波/讲师","place":"文理B101","time":"7-8","day":"星期一","weeks":[5,7,8,9]},
+        {"name":"形势与政策","teacher":"许海波/讲师","place":"文理B205","time":"1-2","day":"星期三","weeks":[8,9]},
+        {"name":"机械原理A","teacher":"林晓华/讲师;刘远韬/副教授","place":"经管C306","time":"3-4","day":"星期二","weeks":[1,2,3,4,5,7,8,9]}
+    ]
+};
+
+const DAYS = ['星期一', '星期二', '星期三', '星期四', '星期五', '星期六', '星期日'];
+const TIME_SLOTS = [
+    { slot: '1-2', range: '08:00-09:40' },
+    { slot: '3-4', range: '10:00-11:40' },
+    { slot: '5-6', range: '14:00-15:40' },
+    { slot: '7-8', range: '16:00-17:40' },
+    { slot: '9-10', range: '19:00-20:40' }
+];
+
+const courseColorMap = {};
+let colorCounter = 0;
+
+let currentWeek = 1;
+const MAX_WEEKS = 18;
+
+window.onload = function() {
+    initWeekDots();
+    render();
+};
+
+function initWeekDots() {
+    const container = document.getElementById('weekDots');
+    container.innerHTML = '';
+    for (let w = 1; w <= MAX_WEEKS; w++) {
+        const dot = document.createElement('span');
+        dot.className = 'dot' + (w === currentWeek ? ' active' : '');
+        dot.textContent = w;
+        dot.onclick = function() { goToWeek(w); };
+        if (DATA.courses.some(c => c.weeks.includes(w))) {
+            dot.classList.add('has-data');
+        }
+        container.appendChild(dot);
+    }
+}
+
+function changeWeek(delta) {
+    let newWeek = currentWeek + delta;
+    if (newWeek >= 1 && newWeek <= MAX_WEEKS) {
+        goToWeek(newWeek);
+    }
+}
+
+function goToWeek(w) {
+    currentWeek = w;
+    document.getElementById('currentWeek').textContent = w;
+    initWeekDots();
+    render();
+}
+
+function getWeekCourses(week) {
+    return DATA.courses.filter(c => c.weeks.includes(week));
+}
+
+function getCourseColor(courseName) {
+    if (!courseColorMap[courseName]) {
+        courseColorMap[courseName] = (colorCounter % 8) + 1;
+        colorCounter++;
+    }
+    return courseColorMap[courseName];
+}
+
+// 检测冲突
+function findConflicts(courses) {
+    const conflicts = [];
+    const groups = {};
+    courses.forEach(c => {
+        const key = c.day + '|' + c.time;
+        if (!groups[key]) groups[key] = [];
+        groups[key].push(c);
+    });
+    Object.keys(groups).forEach(key => {
+        const unique = {};
+        groups[key].forEach(c => unique[c.name] = c);
+        const items = Object.values(unique);
+        if (items.length > 1) {
+            conflicts.push({
+                day: key.split('|')[0],
+                time: key.split('|')[1],
+                items: items
+            });
+        }
+    });
+    return conflicts;
+}
+
+function render() {
+    const courses = getWeekCourses(currentWeek);
+    const conflicts = findConflicts(courses);
+    renderTable(courses, conflicts);
+    updateButtons();
+}
+
+function renderTable(courses, conflicts) {
+    const tbody = document.getElementById('tableBody');
+    let html = '';
+
+    TIME_SLOTS.forEach(timeSlot => {
+        html += '<tr>';
+        // 时间列
+        html += '<td class="time-cell">';
+        html += '<span class="time-slot">' + timeSlot.slot + '</span>';
+        html += '<span class="time-range">' + timeSlot.range + '</span>';
+        html += '</td>';
+
+        // 每天的课程
+        DAYS.forEach(day => {
+            html += '<td class="course-cell">';
+            
+            // 找到该时间该日的所有课程（去重）
+            const dayTimeCourses = courses.filter(c => c.day === day && c.time === timeSlot.slot);
+            
+            // 按名称去重
+            const uniqueCourses = [];
+            const seenNames = new Set();
+            dayTimeCourses.forEach(c => {
+                if (!seenNames.has(c.name)) {
+                    seenNames.add(c.name);
+                    uniqueCourses.push(c);
+                }
+            });
+
+            // 检查该位置是否有冲突
+            const hasConflict = conflicts.some(cf => cf.day === day && cf.time === timeSlot.slot);
+
+            if (uniqueCourses.length === 0) {
+                html += '<div class="empty-cell">-</div>';
+            } else if (hasConflict && uniqueCourses.length > 1) {
+                // 有冲突：使用wrapper让每个课程各占一半
+                html += '<div class="conflict-wrapper">';
+                uniqueCourses.forEach(course => {
+                    const colorClass = 'c' + getCourseColor(course.name);
+                    const nameEsc = course.name.replace(/'/g, "\\'").replace(/"/g, '&quot;');
+                    const teacherEsc = course.teacher.replace(/'/g, "\\'").replace(/"/g, '&quot;');
+                    const placeEsc = course.place.replace(/'/g, "\\'").replace(/"/g, '&quot;');
+
+                    html += '<div class="course-item ' + colorClass + '" ';
+                    html += 'onclick="showDetail(\'' + nameEsc + '\',\'' + teacherEsc + '\',\'' + placeEsc + '\',\'' + timeSlot.slot + '\')">';
+                    html += '<div class="course-name">' + course.name + '</div>';
+                    html += '<div class="course-place">' + course.place + '</div>';
+                    html += '</div>';
+                });
+                html += '</div>';
+            } else {
+                // 无冲突：正常显示
+                uniqueCourses.forEach(course => {
+                    const colorClass = 'c' + getCourseColor(course.name);
+                    const nameEsc = course.name.replace(/'/g, "\\'").replace(/"/g, '&quot;');
+                    const teacherEsc = course.teacher.replace(/'/g, "\\'").replace(/"/g, '&quot;');
+                    const placeEsc = course.place.replace(/'/g, "\\'").replace(/"/g, '&quot;');
+
+                    html += '<div class="course-item ' + colorClass + '" ';
+                    html += 'onclick="showDetail(\'' + nameEsc + '\',\'' + teacherEsc + '\',\'' + placeEsc + '\',\'' + timeSlot.slot + '\')">';
+                    html += '<div class="course-name">' + course.name + '</div>';
+                    html += '<div class="course-place">' + course.place + '</div>';
+                    html += '<div class="course-teacher">' + course.teacher.split('/').pop() + '</div>';
+                    html += '</div>';
+                });
+            }
+
+            html += '</td>';
+        });
+
+        html += '</tr>';
+    });
+
+    tbody.innerHTML = html;
+}
+
+function showDetail(name, teacher, place, time) {
+    document.getElementById('modalTitle').textContent = name;
+    document.getElementById('modalBody').innerHTML =
+        '<div class="modal-item"><div class="modal-label">授课教师</div><div class="modal-value">' + teacher + '</div></div>' +
+        '<div class="modal-item"><div class="modal-label">教室地点</div><div class="modal-value">' + place + '</div></div>' +
+        '<div class="modal-item"><div class="modal-label">上课时段</div><div class="modal-value">' + time + ' (第 ' + currentWeek + ' 周)</div></div>';
+    document.getElementById('detailModal').style.display = 'flex';
+}
+
+function closeModal() {
+    document.getElementById('detailModal').style.display = 'none';
+}
+
+function updateButtons() {
+    const btns = document.querySelectorAll('.btn-nav');
+    btns[0].disabled = currentWeek <= 1;
+    btns[1].disabled = currentWeek >= MAX_WEEKS;
+}
+
+document.getElementById('detailModal').addEventListener('click', function(e) {
+    if (e.target === this) closeModal();
+});
+
+document.addEventListener('keydown', function(e) {
+    if (e.key === 'ArrowLeft') changeWeek(-1);
+    if (e.key === 'ArrowRight') changeWeek(1);
+    if (e.key === 'Escape') closeModal();
+});
+</script>
+
+</body>
+</html>
